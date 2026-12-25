@@ -8,7 +8,8 @@ using namespace std::chrono_literals;
 
 namespace io
 {
-HikRobot::HikRobot(double exposure_ms, double gain, const std::string & vid_pid)
+HikRobot::HikRobot(
+  double exposure_ms, double gain, const std::string & vid_pid, const std::string & serial)
 : exposure_us_(exposure_ms * 1e3),
   gain_(gain),
   daemon_quit_(false),
@@ -18,6 +19,7 @@ HikRobot::HikRobot(double exposure_ms, double gain, const std::string & vid_pid)
   queue_(1),
   vid_(-1),
   pid_(-1),
+  serial_(serial),
   sdk_initialized_(false)
 {
   set_vid_pid(vid_pid);
@@ -98,7 +100,48 @@ void HikRobot::capture_start()
     return;
   }
 
-  ret = MV_CC_CreateHandle(&handle_, device_list.pDeviceInfo[0]);
+  auto serialize = [](const MV_CC_DEVICE_INFO * info) {
+    if (info->nTLayerType == MV_USB_DEVICE) {
+      return std::string(
+        reinterpret_cast<const char *>(info->SpecialInfo.stUsb3VInfo.chSerialNumber));
+    }
+    if (info->nTLayerType == MV_GIGE_DEVICE) {
+      return std::string(
+        reinterpret_cast<const char *>(info->SpecialInfo.stGigEInfo.chSerialNumber));
+    }
+    return std::string();
+  };
+
+  unsigned int selected = 0;
+  if (!serial_.empty()) {
+    bool found = false;
+    for (unsigned int i = 0; i < device_list.nDeviceNum; ++i) {
+      if (serialize(device_list.pDeviceInfo[i]) == serial_) {
+        selected = i;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      std::string all;
+      for (unsigned int i = 0; i < device_list.nDeviceNum; ++i) {
+        all += serialize(device_list.pDeviceInfo[i]);
+        if (i + 1 < device_list.nDeviceNum) all += ", ";
+      }
+      tools::logger()->warn(
+        "HikRobot serial \"{}\" not found, available serials: [{}]", serial_, all);
+      return;
+    }
+  } else {
+    tools::logger()->warn(
+      "camera_serial is empty, using the first enumerated camera; "
+      "when several same-model cameras are connected, set camera_serial in the yaml");
+  }
+
+  tools::logger()->info(
+    "HikRobot selected camera serial: {}", serialize(device_list.pDeviceInfo[selected]));
+
+  ret = MV_CC_CreateHandle(&handle_, device_list.pDeviceInfo[selected]);
   if (ret != MV_OK) {
     tools::logger()->warn("MV_CC_CreateHandle failed: {:#x}", ret);
     return;
@@ -107,6 +150,8 @@ void HikRobot::capture_start()
   ret = MV_CC_OpenDevice(handle_);
   if (ret != MV_OK) {
     tools::logger()->warn("MV_CC_OpenDevice failed: {:#x}", ret);
+    MV_CC_DestroyHandle(handle_);
+    handle_ = nullptr;
     return;
   }
 
@@ -251,10 +296,47 @@ void HikRobot::reset_usb() const
 {
   if (vid_ == -1 || pid_ == -1) return;
 
+  libusb_device ** devices = nullptr;
+  ssize_t count = libusb_get_device_list(nullptr, &devices);
+  if (count < 0) {
+    tools::logger()->warn("Unable to get usb device list!");
+    return;
+  }
+
+  // 同型号多台时按序列号找；serial_ 为空才退回“第一台 vid:pid 匹配的”
+  libusb_device * target = nullptr;
+  for (ssize_t i = 0; i < count; ++i) {
+    libusb_device_descriptor desc;
+    if (libusb_get_device_descriptor(devices[i], &desc) != 0) continue;
+    if (desc.idVendor != vid_ || desc.idProduct != pid_) continue;
+
+    if (serial_.empty()) {
+      target = devices[i];
+      break;
+    }
+
+    libusb_device_handle * h = nullptr;
+    if (libusb_open(devices[i], &h) != 0 || h == nullptr) continue;
+    unsigned char buf[128] = {0};
+    int len = libusb_get_string_descriptor_ascii(h, desc.iSerialNumber, buf, sizeof(buf) - 1);
+    libusb_close(h);
+    if (len > 0 && serial_ == reinterpret_cast<const char *>(buf)) {
+      target = devices[i];
+      break;
+    }
+  }
+
+  if (!target) {
+    tools::logger()->warn("Unable to find usb device (serial \"{}\")!", serial_);
+    libusb_free_device_list(devices, 1);
+    return;
+  }
+
   // https://github.com/ralight/usb-reset/blob/master/usb-reset.c
-  auto handle = libusb_open_device_with_vid_pid(NULL, vid_, pid_);
-  if (!handle) {
+  libusb_device_handle * handle = nullptr;
+  if (libusb_open(target, &handle) != 0 || handle == nullptr) {
     tools::logger()->warn("Unable to open usb!");
+    libusb_free_device_list(devices, 1);
     return;
   }
 
@@ -264,6 +346,7 @@ void HikRobot::reset_usb() const
     tools::logger()->info("Reset usb successfully :)");
 
   libusb_close(handle);
+  libusb_free_device_list(devices, 1);
 }
 
 }  // namespace io

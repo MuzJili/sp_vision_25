@@ -16,7 +16,8 @@ namespace io
 class HikRobot : public CameraBase
 {
 public:
-  HikRobot(double exposure_ms, double gain, const std::string & vid_pid);
+  HikRobot(
+    double exposure_ms, double gain, const std::string & vid_pid, const std::string & serial = "");
   ~HikRobot() override;
   void read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp) override;
 
@@ -40,6 +41,7 @@ private:
   tools::ThreadSafeQueue<CameraData> queue_;
 
   int vid_, pid_;
+  std::string serial_;  // 同型号多台按序列号选
   bool sdk_initialized_;
 
   void capture_start();
