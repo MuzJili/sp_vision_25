@@ -38,6 +38,25 @@ camera_name: "hikrobot"
 exposure_ms: 0.8
 gain: 16.9
 vid_pid: "2bdf:0001"
+camera_serial: ""
+
+#####-----左右侧视觉工业相机-----#####
+usb_left:
+  camera_name: "hikrobot"
+  exposure_ms: 0.8
+  gain: 16.9
+  vid_pid: "2bdf:0001"
+  camera_serial: ""
+  device_name: "left"
+
+usb_right:
+  camera_name: "hikrobot"
+  exposure_ms: 0.8
+  gain: 16.9
+  vid_pid: "2bdf:0001"
+  camera_serial: ""
+  device_name: "right"
+
 
 #####-----传统方法参数-----#####
 threshold: 150

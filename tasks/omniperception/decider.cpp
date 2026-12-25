@@ -25,11 +25,11 @@ Decider::Decider(const std::string & config_path) : detector_(config_path), coun
 }
 
 io::Command Decider::decide(
-  auto_aim::YOLO & yolo, const Eigen::Vector3d & gimbal_pos, io::USBCamera & usbcam1,
-  io::USBCamera & usbcam2, io::Camera & back_camera)
+  auto_aim::YOLO & yolo, const Eigen::Vector3d & gimbal_pos, io::Camera & usbcam1,
+  io::Camera & usbcam2, io::Camera & back_camera)
 {
   Eigen::Vector2d delta_angle;
-  io::USBCamera * cams[] = {&usbcam1, &usbcam2};
+  io::Camera * cams[] = {&usbcam1, &usbcam2};
 
   cv::Mat usb_img;
   std::chrono::steady_clock::time_point timestamp;

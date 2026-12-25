@@ -7,7 +7,6 @@
 
 #include "io/camera.hpp"
 #include "io/cboard.hpp"
-#include "io/usbcamera/usbcamera.hpp"
 #include "tasks/auto_aim/aimer.hpp"
 #include "tasks/auto_aim/shooter.hpp"
 #include "tasks/auto_aim/solver.hpp"
@@ -43,8 +42,8 @@ int main(int argc, char * argv[])
   io::CBoard cboard(config_path);
   io::Camera camera(config_path);
   io::Camera back_camera("configs/camera.yaml");
-  io::USBCamera usbcam1("video0", config_path);
-  io::USBCamera usbcam2("video2", config_path);
+  io::Camera usbcam1(config_path, "usb_left");
+  io::Camera usbcam2(config_path, "usb_right");
 
   auto_aim::YOLO yolo(config_path, false);
   auto_aim::Solver solver(config_path);

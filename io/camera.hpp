@@ -18,8 +18,10 @@ public:
 class Camera
 {
 public:
-  Camera(const std::string & config_path);
+  Camera(const std::string & config_path, const std::string & section = "");
   void read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp);
+  
+  std::string device_name;
 
 private:
   std::unique_ptr<CameraBase> camera_;
